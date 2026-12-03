@@ -12,9 +12,13 @@ import { ALLOWED_MODELS, readJsonSafe, resolveEnvironment } from './config.mjs';
 function probeCommand(bin, args) {
   if (!bin) return { ok: false, error: '未找到可执行文件' };
   try {
-    const out = execFileSync(bin, args, {
+    // Windows 下 .cmd 包装脚本需要经由 cmd.exe 执行
+    const isWinCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
+    const execBin = isWinCmd ? 'cmd.exe' : bin;
+    const execArgs = isWinCmd ? ['/d', '/s', '/c', bin, ...args] : args;
+    const out = execFileSync(execBin, execArgs, {
       encoding: 'utf8',
-      timeout: 15000,
+      timeout: 20000,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -101,13 +105,19 @@ function main() {
     : { ok: false, error: `入口不存在: ${env.zcodeEntry}` };
   const zcodeModels = checkZCodeModels(env.zcodeBuiltin, env.zcodeProviderId);
 
+  const geminiVersion = probeCommand(env.geminiBin, ['--version']);
+  const geminiAuthExists =
+    existsSync(`${env.geminiHome}\\oauth_creds.json`) ||
+    Boolean(process.env.GEMINI_API_KEY);
+
   const gitCheck = probeCommand('git', ['--version']);
 
   const codexReady = codexVersion.ok && codexAuthExists;
   const zcodeReady = zcodeEntryExists && zcodeVersion.ok && zcodeModels.ok;
+  const geminiReady = geminiVersion.ok && geminiAuthExists;
 
   const report = {
-    ok: codexReady && zcodeReady,
+    ok: codexReady && zcodeReady && geminiReady,
     codex: {
       ready: codexReady,
       bin: env.codexBin,
@@ -127,6 +137,15 @@ function main() {
       allowed_efforts: ALLOWED_MODELS.zcode.efforts,
       model_check: zcodeModels,
       error: zcodeVersion.ok ? (zcodeModels.ok ? null : zcodeModels.error || 'ZCode 模型能力校验未通过') : zcodeVersion.error,
+    },
+    gemini: {
+      ready: geminiReady,
+      bin: env.geminiBin,
+      version: geminiVersion.output || null,
+      auth_present: geminiAuthExists,
+      allowed_models: ALLOWED_MODELS.gemini.models,
+      default_model: ALLOWED_MODELS.gemini.defaultModel,
+      error: geminiVersion.ok ? (geminiAuthExists ? null : '未检测到 ~/.gemini/oauth_creds.json 或 GEMINI_API_KEY') : geminiVersion.error,
     },
     git: {
       ready: gitCheck.ok,

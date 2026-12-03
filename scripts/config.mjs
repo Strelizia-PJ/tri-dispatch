@@ -2,13 +2,13 @@
  * gemini-dispatch 共享配置与参数校验模块
  * 负责解析本机 Codex / ZCode 可执行路径、强制校验允许的模型与推理强度、以及进程树清理。
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-// 允许的模型与推理强度硬性白名单（严禁 ZCode 使用 GLM-5.3 或 low 档位）
+// 允许的模型与推理强度硬性白名单（严禁 ZCode 使用 GLM-5.3 或 low 档位；Gemini 默认不硬锁模型代号）
 export const ALLOWED_MODELS = {
   zcode: {
     providerId: 'account:bigmodel-individual-coding-plan',
@@ -22,6 +22,13 @@ export const ALLOWED_MODELS = {
     efforts: ['high', 'xhigh', 'max'],
     defaultModel: 'gpt-6.2-sol',
     defaultEffort: 'high',
+  },
+  gemini: {
+    // Gemini 4 精确模型白名单：Neon 主力、Carbon 重型攻坚、Hydrogen 极速调研（不选用已被替代的 Argon）
+    models: ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'],
+    efforts: null,
+    defaultModel: 'gemini-4-neon',
+    defaultEffort: 'default',
   },
 };
 
@@ -38,7 +45,8 @@ export function readJsonSafe(filePath) {
  * 读取仓库根目录的可选本机配置文件 local.config.json（该文件不提交到 Git）
  */
 function loadLocalConfig() {
-  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  // 通过 realpathSync 解析真实路径，确保经由目录联接（Junction）调用时也能准确定位仓库根目录配置
+  const scriptDir = dirname(realpathSync(fileURLToPath(import.meta.url)));
   const localConfigPath = resolve(scriptDir, '..', 'local.config.json');
   if (!existsSync(localConfigPath)) return {};
   try {
@@ -102,6 +110,13 @@ export function resolveEnvironment() {
   ].filter(Boolean);
   const zcodeNode = zcodeNodeCandidates.find(p => existsSync(p)) || process.execPath;
 
+  // 解析本机 Gemini CLI 路径与认证目录
+  const geminiHome = process.env.GEMINI_HOME || localCfg.geminiHome || join(home, '.gemini');
+  let geminiBin = process.env.GEMINI_BIN || localCfg.geminiBin || null;
+  if (!geminiBin) {
+    geminiBin = findExecutableOnPath(process.platform === 'win32' ? ['gemini.cmd', 'gemini.exe'] : ['gemini']);
+  }
+
   return {
     home,
     codexHome,
@@ -112,6 +127,8 @@ export function resolveEnvironment() {
     zcodeBuiltin,
     zcodeNode,
     zcodeProviderId: localCfg.zcodeProviderId || ALLOWED_MODELS.zcode.providerId,
+    geminiHome,
+    geminiBin,
   };
 }
 
@@ -141,21 +158,21 @@ function findExecutableOnPath(names) {
  */
 export function validateTaskSpec(spec) {
   const executor = String(spec.executor || '').toLowerCase();
-  if (!['codex', 'zcode'].includes(executor)) {
-    throw new Error(`VALIDATION_FAILED: 不支持的执行端 "${spec.executor}"，仅支持 codex 或 zcode。`);
+  if (!['codex', 'zcode', 'gemini'].includes(executor)) {
+    throw new Error(`VALIDATION_FAILED: 不支持的执行端 "${spec.executor}"，仅支持 codex、zcode 或 gemini。`);
   }
 
   const rules = ALLOWED_MODELS[executor];
   const model = spec.model || rules.defaultModel;
   const effort = spec.effort || rules.defaultEffort;
 
-  if (!rules.models.includes(model)) {
+  if (Array.isArray(rules.models) && !rules.models.includes(model)) {
     throw new Error(
       `VALIDATION_FAILED: ${executor} 不允许使用模型 "${model}"，仅允许: ${rules.models.join(', ')}。`
     );
   }
 
-  if (!rules.efforts.includes(effort)) {
+  if (Array.isArray(rules.efforts) && !rules.efforts.includes(effort)) {
     throw new Error(
       `VALIDATION_FAILED: ${executor} 不允许使用推理强度 "${effort}"，仅允许: ${rules.efforts.join(', ')}。`
     );

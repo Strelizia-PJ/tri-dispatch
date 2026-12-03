@@ -392,6 +392,164 @@ async function runZCodeTask(env, spec, runId, runDir) {
 }
 
 /**
+ * 为外部执行端前置防递归约束，避免被派发者再次调用 *-dispatch 形成循环套娃
+ */
+function buildWorkerPrompt(spec) {
+  const guardLines = [
+    '[执行者边界约束]',
+    '- 你当前处于单次外部执行者模式，禁止再次触发 gemini-dispatch / codex-dispatch / zcode-dispatch 或调用外部派发脚本。',
+    '- 未经明确授权，禁止执行 git push、发布、部署或修改系统/认证配置。',
+  ];
+  if (spec.mode === 'readonly') {
+    guardLines.push('- 当前为只读分析/审查模式，严禁修改、创建或删除任何工作区文件。');
+  }
+  if (spec.executor === 'gemini' && spec.attachments.length > 0) {
+    guardLines.push(`- 需读取的本地素材路径：${spec.attachments.map(f => resolve(spec.cwd, f)).join(', ')}`);
+  }
+  return `${guardLines.join('\n')}\n\n${spec.prompt}`;
+}
+
+/**
+ * 执行 Gemini CLI 无头任务（默认走 CLI 自动路由，支持任意 -m 透传、--resume 与 --worktree）
+ */
+async function runGeminiTask(env, spec, runId, runDir) {
+  if (!env.geminiBin) {
+    throw new Error('GEMINI_NOT_FOUND: 未找到本机 gemini CLI，请先运行 preflight.mjs 检查。');
+  }
+
+  const startedAt = Date.now();
+  const rawLogPath = join(runDir, 'raw-events.jsonl');
+  const logStream = createWriteStream(rawLogPath, { flags: 'a' });
+
+  let effectiveCwd = realpathSync(spec.cwd);
+  let worktreeInfo = null;
+  if (spec.worktree && !spec.resume) {
+    worktreeInfo = createGitWorktree(effectiveCwd, runId);
+    effectiveCwd = realpathSync(worktreeInfo.worktreePath);
+  }
+
+  const cliArgs = ['-o', 'stream-json'];
+  if (spec.model && spec.model !== 'default') {
+    cliArgs.push('-m', spec.model);
+  }
+  cliArgs.push('--approval-mode', spec.mode === 'readonly' ? 'default' : 'yolo');
+  if (spec.resume) {
+    cliArgs.push('-r', spec.resume);
+  }
+
+  // Windows 下 gemini.cmd 需通过 cmd.exe 执行，正文经由 stdin 传入以规避命令行转义限制
+  const isWinCmd = process.platform === 'win32' && /\.cmd$/i.test(env.geminiBin);
+  const spawnBin = isWinCmd ? 'cmd.exe' : env.geminiBin;
+  const spawnArgs = isWinCmd ? ['/d', '/s', '/c', env.geminiBin, ...cliArgs] : cliArgs;
+
+  const child = spawn(spawnBin, spawnArgs, {
+    cwd: effectiveCwd,
+    windowsHide: true,
+    shell: false,
+    detached: process.platform !== 'win32',
+    env: {
+      ...process.env,
+      // 新版 gemini-cli 0.72+ 无头模式必需，避免被 trusted-folders 交互提示拦截
+      GEMINI_CLI_TRUST_WORKSPACE: 'true',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  child.stdin.write(buildWorkerPrompt(spec), 'utf8');
+  child.stdin.end();
+
+  let sessionId = spec.resume || null;
+  let usage = null;
+  let textBuffer = '';
+  let finalResponse = '';
+  let detectedErrorCode = null;
+  let stderrSnippet = '';
+  let timedOut = false;
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    terminateProcessTree(child);
+  }, spec.timeoutSec * 1000);
+
+  const rl = createInterface({ input: child.stdout });
+  rl.on('line', line => {
+    logStream.write(`${line}\n`);
+    try {
+      const evt = JSON.parse(line);
+      if (!sessionId && typeof evt.session_id === 'string') {
+        sessionId = evt.session_id;
+      }
+      if (evt.stats || evt.usage) {
+        usage = evt.stats || evt.usage;
+      }
+      // 兼容 Gemini CLI stream-json 的增量消息与最终结果事件
+      if (evt.type === 'message' && evt.role === 'assistant' && typeof evt.content === 'string') {
+        textBuffer = (textBuffer + evt.content).slice(-64000);
+      } else if (typeof evt.response === 'string') {
+        finalResponse = evt.response;
+      } else if (evt.type === 'error' || evt.status === 'error') {
+        const msg = JSON.stringify(evt.error || evt.message || evt);
+        detectedErrorCode = detectedErrorCode || classifyErrorText(msg);
+      }
+    } catch {
+      // 非 JSON 文本行回退拼接，避免丢失纯文本输出
+      if (line.trim()) {
+        textBuffer = (textBuffer + line + '\n').slice(-64000);
+      }
+    }
+  });
+
+  child.stderr.on('data', chunk => {
+    const text = chunk.toString('utf8');
+    stderrSnippet = (stderrSnippet + text).slice(-4000);
+    detectedErrorCode = detectedErrorCode || classifyErrorText(text);
+  });
+
+  const exitCode = await new Promise(resolveExit => {
+    child.once('error', err => {
+      stderrSnippet = err.message;
+      resolveExit(-1);
+    });
+    child.once('close', code => resolveExit(code ?? -1));
+  });
+
+  clearTimeout(timer);
+  rl.close();
+  logStream.end();
+
+  const ok = !timedOut && exitCode === 0 && !detectedErrorCode;
+  const errorCode = timedOut
+    ? 'TIMEOUT'
+    : ok
+      ? null
+      : detectedErrorCode || 'EXECUTION_FAILED';
+
+  const summary = {
+    run_id: runId,
+    task_id: spec.id || runId,
+    status: ok ? 'completed' : 'failed',
+    executor: 'gemini',
+    model: spec.model || 'default',
+    effort: spec.effort || 'default',
+    mode: spec.mode,
+    cwd: effectiveCwd,
+    worktree_path: worktreeInfo?.worktreePath || null,
+    branch: worktreeInfo?.branch || null,
+    session_id: sessionId,
+    duration_ms: Date.now() - startedAt,
+    exit_code: exitCode,
+    usage,
+    final_message: (finalResponse || textBuffer).trim().slice(-16000),
+    error_code: errorCode,
+    error_message: ok ? null : (timedOut ? `执行超时（>${spec.timeoutSec}s）` : stderrSnippet.trim() || `Gemini CLI 退出码 ${exitCode}`),
+    log_path: rawLogPath,
+  };
+
+  writeFileSync(join(runDir, 'summary.json'), JSON.stringify(summary, null, 2), 'utf8');
+  return summary;
+}
+
+/**
  * 调度单个已校验的任务
  */
 async function executeSingleTask(env, rawSpec) {
@@ -405,9 +563,12 @@ async function executeSingleTask(env, rawSpec) {
   const runDir = prepareRunDirectory(cwd, spec.stateDir, runId, spec.prompt);
 
   if (normalizedSpec.executor === 'codex') {
-    return runCodexTask(env, normalizedSpec, runId, runDir);
+    return runCodexTask(env, { ...normalizedSpec, prompt: buildWorkerPrompt(normalizedSpec) }, runId, runDir);
   }
-  return runZCodeTask(env, normalizedSpec, runId, runDir);
+  if (normalizedSpec.executor === 'gemini') {
+    return runGeminiTask(env, normalizedSpec, runId, runDir);
+  }
+  return runZCodeTask(env, { ...normalizedSpec, prompt: buildWorkerPrompt(normalizedSpec) }, runId, runDir);
 }
 
 async function main() {
@@ -496,7 +657,7 @@ async function main() {
 
   throw new Error(
     '用法:\n' +
-    '  node dispatch.mjs run --executor codex|zcode --model <model> --effort <effort> --cwd <dir> (--prompt <text> | --prompt-file <file>) [--mode write|readonly] [--worktree] [--attach <file>] [--resume <session_id>] [--escalation-reason <text>]\n' +
+    '  node dispatch.mjs run --executor codex|zcode|gemini [--model <model>] [--effort <effort>] --cwd <dir> (--prompt <text> | --prompt-file <file>) [--mode write|readonly] [--worktree] [--attach <file>] [--resume <session_id>] [--escalation-reason <text>]\n' +
     '  node dispatch.mjs batch --manifest <tasks.json>'
   );
 }

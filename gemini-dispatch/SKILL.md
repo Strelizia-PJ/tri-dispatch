@@ -22,7 +22,7 @@ description: Gemini（Neon/Carbon）主控的三方多模型协同与派发工�
 2. **只读环境体检**
    - 有具体外部派发需求前，先运行一次只读体检：
      ```powershell
-     node "$env:USERPROFILE\.agents\skills\gemini-dispatch\scripts\preflight.mjs"
+     node "$env:USERPROFILE\.agents\tri-dispatch\scripts\preflight.mjs"
      ```
    - 确认 `codex.ready` 与 `zcode.ready` 状态；若某一方未就绪（如未登录），先如实告知用户，不静默替换。
 
@@ -32,7 +32,7 @@ description: Gemini（Neon/Carbon）主控的三方多模型协同与派发工�
 
 | 执行方 | 载体 | 允许模型（精确 ID） | 允许推理强度 | 能力定位与使用边界 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Gemini** | Antigravity 主会话 + `invoke_subagent`（`inherit`/`pro`/`flash`） | 当前主模型 / 原生子代理 | 原生 | 唯一主脑：需求沟通、全局代码库通读与调研、高审美前端创意设计、1~2 处极速小改、最终验收与人话交付 |
+| **Gemini（主脑）** | Antigravity 主会话 + `invoke_subagent` | `gemini-4-neon`（主力）/ `gemini-4-carbon`（重型架构与深水根因）/ `gemini-4-hydrogen`（极速调研与轻量并行） | 原生 | 唯一主脑：需求沟通、Neon 负责日常主控/高审美 UI 与常规编码、Carbon 负责超复杂架构与安全审计、Hydrogen 负责大仓库快速通读与极速小改、最终验收与人话交付 |
 | **ZCode** | 本机 `zcode.cjs` 无头 CLI（`account:bigmodel-individual-coding-plan`） | `GLM-5.4` | `high` / `max` | ZCode 主力高精度模型（**不限前后端，原生多模态**）：核心模块实现、复杂重构、高完成度视觉/UI 还原、深度多模态分析 |
 | **ZCode** | 本机 `zcode.cjs` 无头 CLI（`account:bigmodel-individual-coding-plan`） | `GLM-5.3-Flash` | `high` / `max` | ZCode 高速吞吐模型（**不限前后端，原生多模态**）：边界清晰、追求速度、批量/重复性改造、单测补全、快速原型与多模态初筛 |
 | **Codex** | 本机 `codex exec` 无头 CLI | `gpt-6.2-sol` | `high` / `xhigh` / `max` | Codex 常规攻坚主力：复杂核心逻辑、深水区疑难 Bug 诊断、高风险后端架构重构、严格 Code Review |
@@ -63,7 +63,7 @@ description: Gemini（Neon/Carbon）主控的三方多模型协同与派发工�
 
 **单任务执行**：
 ```powershell
-node "$env:USERPROFILE\.agents\skills\gemini-dispatch\scripts\dispatch.mjs" run `
+node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" run `
   --executor zcode --model GLM-5.4 --effort high `
   --cwd "<项目目录>" --prompt-file "<任务书路径>" [--mode write|readonly] [--worktree] [--attach "<素材路径>"]
 ```
@@ -71,7 +71,7 @@ node "$env:USERPROFILE\.agents\skills\gemini-dispatch\scripts\dispatch.mjs" run 
 **多任务并发执行（推荐用于拆分后的并行任务）**：
 将任务数组写入临时 JSON 清单（如 `<项目目录>/.gemini-dispatch/batch.json`），执行：
 ```powershell
-node "$env:USERPROFILE\.agents\skills\gemini-dispatch\scripts\dispatch.mjs" batch --manifest "<清单路径>"
+node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" batch --manifest "<清单路径>"
 ```
 manifest 单项字段支持：`id`, `executor`, `model`, `effort`, `cwd`, `prompt` / `promptFile`, `mode`, `worktree`, `attachments`, `escalationReason`, `timeoutSec`。
 
@@ -85,7 +85,7 @@ manifest 单项字段支持：`id`, `executor`, `model`, `effort`, `cwd`, `promp
 - Gemini 主脑必须亲自核对实际改动（`git status` / `git diff`）、运行相关测试/构建命令，不能只轻信外部模型的口头汇报。
 - **验收不通过**：使用摘要中的 `session_id`，直接原会话返工（最多自动 2 轮）：
   ```powershell
-  node "$env:USERPROFILE\.agents\skills\gemini-dispatch\scripts\dispatch.mjs" run `
+  node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" run `
     --executor codex --model gpt-6.2-sol --effort high `
     --cwd "<项目目录>" --resume "<session_id>" --prompt "<精准指出缺陷与修复要求>"
   ```
