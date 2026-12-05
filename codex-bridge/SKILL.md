@@ -61,7 +61,7 @@ node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" run `
 ```
 
 ### 2. 翻译 GPT 输出（核心价值：彻底说人话）
-Codex 原始事件流会自动落盘至 `.gemini-dispatch/runs/`，主脑拿到 `summary.json` 的 `final_message` 后：
+Codex 原始事件流会自动落盘至 `.tri-dispatch/runs/`，主脑拿到 `summary.json` 的 `final_message` 后：
 - **严禁直接粘贴 GPT 冗长啰嗦的原始长文、术语堆砌或自我辩护式废话**；
 - 必须用**清爽、克制、直击重点的中文人话**向用户转述，固定包含 3 块（按需精简）：
   1. **GPT 的核心判断 / 方案**（2~5 句讲透它为什么这么决定）；

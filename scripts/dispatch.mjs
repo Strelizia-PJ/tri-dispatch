@@ -1,5 +1,5 @@
 /**
- * gemini-dispatch 统一无头执行器
+ * tri-dispatch 统一无头执行器
  * 封装本机 Codex CLI 与 ZCode CLI 的单任务执行、多任务并发、Git worktree 隔离、
  * 原会话 resume 返工与结构化摘要提取（将原始日志落盘，屏蔽外部模型冗长输出）。
  */
@@ -51,9 +51,9 @@ function classifyErrorText(text) {
  * 为 ZCode 创建独立的 Git worktree 隔离目录（用于多模型修改重叠文件时防冲突）
  */
 function createGitWorktree(repoCwd, runId) {
-  const branchName = `gemini-dispatch/${runId}`;
-  const worktreeDir = join(repoCwd, '.gemini-dispatch', 'worktrees', runId);
-  mkdirSync(join(repoCwd, '.gemini-dispatch', 'worktrees'), { recursive: true });
+  const branchName = `tri-dispatch/${runId}`;
+  const worktreeDir = join(repoCwd, '.tri-dispatch', 'worktrees', runId);
+  mkdirSync(join(repoCwd, '.tri-dispatch', 'worktrees'), { recursive: true });
   execFileSync('git', ['worktree', 'add', '-b', branchName, worktreeDir, 'HEAD'], {
     cwd: repoCwd,
     encoding: 'utf8',
@@ -69,7 +69,7 @@ function createGitWorktree(repoCwd, runId) {
 function prepareRunDirectory(cwd, stateDirOverride, runId, prompt) {
   const baseDir = stateDirOverride
     ? resolve(stateDirOverride)
-    : join(cwd, '.gemini-dispatch');
+    : join(cwd, '.tri-dispatch');
   const runDir = join(baseDir, 'runs', runId);
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, 'prompt.txt'), prompt, 'utf8');

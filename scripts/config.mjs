@@ -1,5 +1,5 @@
 /**
- * gemini-dispatch 共享配置与参数校验模块
+ * tri-dispatch 共享配置与参数校验模块
  * 负责解析本机 Codex / ZCode 可执行路径、强制校验允许的模型与推理强度、以及进程树清理。
  */
 import { existsSync, readFileSync, realpathSync } from 'node:fs';

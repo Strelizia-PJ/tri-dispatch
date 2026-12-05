@@ -67,5 +67,5 @@ description: ZCode（GLM-5.4 / GLM-5.3-Flash）主控的三方多模型协同与
 3. **自动验收与原会话返工（最多 2 轮）**：
    - 主脑亲自核对 `git diff` 与测试结果；不通过时使用摘要中的 `session_id` 调用 `--resume <session_id>` 原会话返工（最多 2 轮）。
 4. **人话交付 & 故障不静默换人**：
-   - 过滤 GPT 原始啰嗦输出（原始流落盘于 `.gemini-dispatch/runs/`），只用简洁中文汇报改动、验证结果与风险点。
+   - 过滤 GPT 原始啰嗦输出（原始流落盘于 `.tri-dispatch/runs/`），只用简洁中文汇报改动、验证结果与风险点。
    - 遇到 `AUTH_FAILED`、`QUOTA_OR_RATE_LIMIT`、`CONNECTION_FAILED`、`TIMEOUT` 时立刻停下如实汇报，由用户决定是否改派。

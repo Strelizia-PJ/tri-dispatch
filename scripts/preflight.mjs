@@ -1,5 +1,5 @@
 /**
- * gemini-dispatch 只读环境体检脚本
+ * tri-dispatch 只读环境体检脚本
  * 在派发任务前核验本机 Codex CLI、ZCode 无头入口、Git 与白名单模型是否全部就绪。
  */
 import { existsSync } from 'node:fs';

@@ -69,7 +69,7 @@ node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" run `
 ```
 
 **多任务并发执行（推荐用于拆分后的并行任务）**：
-将任务数组写入临时 JSON 清单（如 `<项目目录>/.gemini-dispatch/batch.json`），执行：
+将任务数组写入临时 JSON 清单（如 `<项目目录>/.tri-dispatch/batch.json`），执行：
 ```powershell
 node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" batch --manifest "<清单路径>"
 ```
@@ -81,7 +81,7 @@ manifest 单项字段支持：`id`, `executor`, `model`, `effort`, `cwd`, `promp
 - **只读分析 / Code Review**：传 `--mode readonly`。
 
 ### 4. 自动验收与原会话返工（最多 2 轮）
-- 执行器会把完整事件流落盘到 `.gemini-dispatch/runs/<runId>/raw-events.jsonl`，只返回干净的 JSON 摘要。
+- 执行器会把完整事件流落盘到 `.tri-dispatch/runs/<runId>/raw-events.jsonl`，只返回干净的 JSON 摘要。
 - Gemini 主脑必须亲自核对实际改动（`git status` / `git diff`）、运行相关测试/构建命令，不能只轻信外部模型的口头汇报。
 - **验收不通过**：使用摘要中的 `session_id`，直接原会话返工（最多自动 2 轮）：
   ```powershell

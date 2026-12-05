@@ -66,5 +66,5 @@ description: Codex（gpt-6.2-sol / gpt-6.2-astra）主控的三方多模型协�
 3. **自动验收与原会话返工（最多 2 轮）**：
    - 主脑亲自核对 `git diff` 与测试结果；不通过时使用摘要中的 `session_id` 调用 `--resume <session_id>` 原会话返工（最多 2 轮）。
 4. **人话交付 & 故障不静默换人**：
-   - 完整日志落盘于 `.gemini-dispatch/runs/`；汇报只说人话（改了什么、验证结果、风险点）。
+   - 完整日志落盘于 `.tri-dispatch/runs/`；汇报只说人话（改了什么、验证结果、风险点）。
    - 遇到 `AUTH_FAILED`、`QUOTA_OR_RATE_LIMIT`、`CONNECTION_FAILED`、`TIMEOUT` 时立刻停下如实汇报，由用户决定是否改派。
