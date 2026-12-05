@@ -98,20 +98,29 @@ async function runCodexTask(env, spec, runId, runDir) {
   args.push('-m', spec.model);
   args.push('-c', `model_reasoning_effort="${spec.effort}"`);
 
+  const sandbox = spec.mode === 'readonly' ? 'read-only' : 'workspace-write';
   if (!spec.resume) {
-    const sandbox = spec.mode === 'readonly' ? 'read-only' : 'workspace-write';
-    args.push('-s', sandbox);
+    // --approve-for-me 内置 workspace-write 沙箱，与 -s 互斥：写入模式仅传 --approve-for-me，只读模式仅传 -s read-only
     if (spec.mode === 'write') {
       args.push('--approve-for-me');
+    } else {
+      args.push('-s', 'read-only');
     }
     args.push('-C', spec.cwd);
     if (spec.worktree) {
       args.push('--worktree');
     }
-    args.push('--skip-git-repo-check');
-    for (const file of spec.attachments) {
-      args.push('-i', resolve(spec.cwd, file));
+  } else {
+    // 原会话 resume 时通过 -c 显式同步沙箱模式（支持第一轮 readonly 商方案 -> 第二轮同会话切可写执行）
+    args.push('-c', `sandbox_mode="${sandbox}"`);
+    if (spec.worktree) {
+      args.push('--worktree');
     }
+  }
+
+  args.push('--skip-git-repo-check');
+  for (const file of spec.attachments) {
+    args.push('-i', resolve(spec.cwd, file));
   }
 
   args.push('--json', '-o', lastMsgPath, '-');

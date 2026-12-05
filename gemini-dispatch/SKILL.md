@@ -76,7 +76,7 @@ node "$env:USERPROFILE\.agents\tri-dispatch\scripts\dispatch.mjs" batch --manife
 manifest 单项字段支持：`id`, `executor`, `model`, `effort`, `cwd`, `prompt` / `promptFile`, `mode`, `worktree`, `attachments`, `escalationReason`, `timeoutSec`。
 
 ### 3. 权限与防冲突隔离
-- **互不重叠文件**：直接在当前工作区执行（Codex 走 `-s workspace-write --approve-for-me`，ZCode 走无头模式并禁用子代理与定时任务）。
+- **互不重叠文件**：直接在当前工作区执行（Codex 走 `--approve-for-me`，ZCode 走无头模式并禁用子代理与定时任务）。
 - **重叠文件并发**：为至少一方开启 `--worktree`，在独立分支与目录中完成后，由 Gemini 审查 diff 并合并回主工作区，合并后清理临时 worktree。
 - **只读分析 / Code Review**：传 `--mode readonly`。
 
