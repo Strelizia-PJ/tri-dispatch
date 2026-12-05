@@ -5,6 +5,7 @@
 - **`gemini-dispatch/`**：Gemini 主控，统筹 Antigravity 原生 + Codex + ZCode。
 - **`codex-dispatch/`**：Codex 主控，统筹当前 Codex + ZCode + 本机 Gemini CLI。
 - **`zcode-dispatch/`**：ZCode 主控，统筹当前 ZCode + Codex + 本机 Gemini CLI。
+- **`codex-bridge/`**：专供 **Gemini 与 ZCode** 使用的 **Codex（GPT）沟通桥梁**——由当前端担任人话翻译官与验收员，把核心架构决策与主力编码交给本机 Codex（全程同会话持续 `--resume`）。
 
 ## 三方模型策略
 
@@ -29,6 +30,8 @@ tri-dispatch/
 │   └── SKILL.md               # 入口 2：Codex 主控规程
 ├── zcode-dispatch/
 │   └── SKILL.md               # 入口 3：ZCode 主控规程
+├── codex-bridge/
+│   └── SKILL.md               # 入口 4：Gemini / ZCode -> Codex(GPT) 决策沟通桥梁
 ├── scripts/
 │   ├── config.mjs             # 三端路径解析与模型/强度白名单校验
 │   ├── preflight.mjs          # 三端只读环境体检脚本
@@ -47,6 +50,7 @@ tri-dispatch/
    New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\gemini-dispatch"    -Target "$repo\gemini-dispatch"
    New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\codex-dispatch"     -Target "$repo\codex-dispatch"
    New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\zcode-dispatch"     -Target "$repo\zcode-dispatch"
+   New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\codex-bridge"       -Target "$repo\codex-bridge"
    ```
 2. **可选本机路径配置**：
    如 ZCode / Codex / Gemini CLI 不在默认路径，复制 `local.config.example.json` 为 `local.config.json`（已被 `.gitignore` 忽略）并填入本机路径，或通过环境变量 `ZCODE_ENTRY` / `ZCODE_BUILTIN_CONFIG` / `CODEX_BIN` / `GEMINI_BIN` 指定。
